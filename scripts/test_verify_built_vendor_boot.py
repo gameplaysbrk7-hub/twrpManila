@@ -133,6 +133,10 @@ def main() -> int:
         "system/lib64/hw/android.hardware.boot@1.0-impl-1.2.so",
     ):
         require(relative in final, f"decoded stock cpio contains {relative}")
+    require(
+        final["init.recovery.common.rc"][0] & 0o777 == 0o750,
+        "stock top-level init.recovery.common.rc is 0750 in the packed ramdisk",
+    )
     stock_hash = verifier.hashlib.sha256(
         final["system/lib64/hw/android.hardware.boot@1.0-impl-1.2.so"][1]
     ).hexdigest()

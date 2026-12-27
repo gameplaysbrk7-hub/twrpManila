@@ -108,11 +108,17 @@ EXECUTABLES_0755 = (
     "system/bin/hw/android.hardware.security.keymint@2.0-unisoc.service.trusty",
 )
 
-REGULAR_FILES_0644 = (
+# mkbootfs applies the compiled-in libcutils fs_config rule
+# { 00750, AID_ROOT, AID_SHELL, 0, "init*" } to every top-level init file, so
+# these recovery rc files are packaged as 0750 regardless of their source mode.
+INIT_FILES_0750 = (
     "init.recovery.common.rc",
     "init.recovery.ums9620.rc",
     "init.recovery.ums9620_2h10.rc",
     "init.recovery.usb.rc",
+)
+
+REGULAR_FILES_0644 = (
     "ueventd.ums9620_2h10.rc",
     "system/etc/ueventd.rc",
     "system/etc/manila.crypto.fstab",
@@ -1024,6 +1030,11 @@ def apply_modes(recovery_root: Path) -> None:
         path = recovery_root / relative
         require_file(path)
         os.chmod(path, 0o755)
+
+    for relative in INIT_FILES_0750:
+        path = recovery_root / relative
+        require_file(path)
+        os.chmod(path, 0o750)
 
     for relative in REGULAR_FILES_0644:
         path = recovery_root / relative

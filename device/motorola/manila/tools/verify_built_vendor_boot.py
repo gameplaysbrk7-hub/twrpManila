@@ -472,6 +472,8 @@ def main() -> int:
         expected_mode = None
         if relative in prep.EXECUTABLES_0755:
             expected_mode = 0o755
+        elif relative in prep.INIT_FILES_0750:
+            expected_mode = 0o750
         elif relative in prep.REGULAR_FILES_0644:
             expected_mode = 0o644
         if expected_mode is not None:

@@ -389,14 +389,26 @@ def main() -> int:
         require(module_list[-1] == prep.CHIPONE_MODULE,
                 "chipone module appended at the end of modules.load.recovery")
 
-        for rel in prep.REGULAR_FILES_0644:
+        for rel in prep.REGULAR_FILES_0644 + prep.INIT_FILES_0750:
             data = (recovery_root / rel).read_bytes()
             require(len(data) > 0 or rel.endswith(".rc"),
                     f"regular file retained: {rel}")
+        require(
+            not (set(prep.INIT_FILES_0750) & set(prep.REGULAR_FILES_0644)),
+            "init rc mode lists are disjoint",
+        )
+        for rel in prep.INIT_FILES_0750:
+            require(
+                "/" not in rel and rel.startswith("init"),
+                f"top-level init file uses fs_config 0750: {rel}",
+            )
         if os.name == "posix":
             for rel in prep.EXECUTABLES_0755:
                 mode = (recovery_root / rel).stat().st_mode & 0o777
                 require(mode == 0o755, f"mode 0755: {rel}")
+            for rel in prep.INIT_FILES_0750:
+                mode = (recovery_root / rel).stat().st_mode & 0o777
+                require(mode == 0o750, f"mode 0750: {rel}")
             for rel in prep.REGULAR_FILES_0644:
                 mode = (recovery_root / rel).stat().st_mode & 0o777
                 require(mode == 0o644, f"mode 0644: {rel}")
