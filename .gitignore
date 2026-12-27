@@ -1,0 +1,19 @@
+# Local recon and unpacked stock artifacts
+/refs/
+/unpacked/
+
+# Local build/test outputs
+/out/
+/artifacts/
+
+# Python bytecode (tests must never write bytecode into the device tree)
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
