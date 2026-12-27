@@ -275,6 +275,12 @@ def require_file(path: Path, minimum_size: int = 1) -> None:
         fail(f"required file is empty or too small: {path}")
 
 
+def write_text_lf(path: Path, text: str) -> None:
+    # AOSP's build PATH may provide an older python3 whose Path.write_text()
+    # does not accept newline=. Writing UTF-8 bytes keeps LF endings portably.
+    path.write_bytes(text.encode("utf-8"))
+
+
 def set_property(path: Path, name: str, value: str) -> None:
     lines = path.read_text(encoding="utf-8").splitlines()
     prefix = name + "="
@@ -284,7 +290,7 @@ def set_property(path: Path, name: str, value: str) -> None:
             f"expected exactly one {name} entry in {path}, found {len(matches)}"
         )
     lines[matches[0]] = prefix + value
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    write_text_lf(path, "\n".join(lines) + "\n")
 
 
 def validate_manifest(path: Path) -> None:
@@ -998,7 +1004,7 @@ def inject_chipone_module(vendor_root: Path) -> None:
         if text and not text.endswith("\n"):
             text += "\n"
         text += CHIPONE_MODULE + "\n"
-        load_file.write_text(text, encoding="utf-8", newline="\n")
+        write_text_lf(load_file, text)
         print(f"Added {CHIPONE_MODULE} to {load_file}")
     else:
         print(f"{CHIPONE_MODULE} is already listed in {load_file}")

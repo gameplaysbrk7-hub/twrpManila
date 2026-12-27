@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import re
 import shutil
@@ -122,7 +123,7 @@ def apply_patch_strict(patch_path: Path, target_path: Path) -> tuple[bool, str]:
             return False, detail
         lines[index:index + len(old)] = new
         delta += len(new) - len(old)
-    target_path.write_text("".join(lines), encoding="utf-8", newline="")
+    target_path.write_bytes("".join(lines).encode("utf-8"))
     return True, f"{len(hunks)} hunk(s) applied at exact line numbers"
 
 
@@ -184,9 +185,28 @@ def test_python_syntax() -> bool:
         try:
             source = path.read_bytes().decode("utf-8")
             compile(source, str(path), "exec")
+            tree = ast.parse(
+                source, filename=str(path), feature_version=(3, 8)
+            )
         except (SyntaxError, UnicodeDecodeError) as error:
             ok = False
             print(f"FAIL {path.relative_to(ROOT)}: {error}")
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr in ("read_text", "write_text")
+                and any(kw.arg == "newline" for kw in node.keywords)
+            ):
+                ok = False
+                print(
+                    f"FAIL {path.relative_to(ROOT)}:{node.lineno}: "
+                    f"{func.attr}(newline=...) is unavailable in the "
+                    "older python3 used by the AOSP build"
+                )
     print(f"{'OK  ' if ok else 'FAIL'} compiled {len(files)} Python files without bytecode output")
     return ok
 

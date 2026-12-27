@@ -131,23 +131,23 @@ def main() -> int:
             elif rel == "system/etc/recovery.fstab":
                 shutil.copyfile(DEVICE / "recovery.fstab", dst)
             elif rel == "prop.default":
-                dst.write_text(
-                    "\n".join(
-                        [
-                            "ro.build.version.security_patch=2025-01-05",
-                            "ro.vendor.build.security_patch=2025-01-05",
-                            "ro.build.version.release=13",
-                            "ro.build.version.release_or_codename=13",
-                            "ro.build.version.sdk=33",
-                            "ro.product.model=test",
-                        ]
-                    )
-                    + "\n",
-                    encoding="utf-8",
-                    newline="\n",
+                dst.write_bytes(
+                    (
+                        "\n".join(
+                            [
+                                "ro.build.version.security_patch=2025-01-05",
+                                "ro.vendor.build.security_patch=2025-01-05",
+                                "ro.build.version.release=13",
+                                "ro.build.version.release_or_codename=13",
+                                "ro.build.version.sdk=33",
+                                "ro.product.model=test",
+                            ]
+                        )
+                        + "\n"
+                    ).encode("utf-8")
                 )
             else:
-                dst.write_text("placeholder\n", encoding="utf-8", newline="\n")
+                dst.write_bytes(b"placeholder\n")
 
         if not TWRP_REF_INIT_RC.is_file():
             raise SystemExit(f"missing TWRP reference init.rc: {TWRP_REF_INIT_RC}")
@@ -321,11 +321,11 @@ def main() -> int:
                 "sys.usb.config=none f2 removal preserved")
 
         bad_rc = tmp_path / "bad.init.rc"
-        bad_rc.write_text(
-            "on early-init\n    class main\n    user shell\n"
-            "    group system root\n",
-            encoding="utf-8",
-            newline="\n",
+        bad_rc.write_bytes(
+            (
+                "on early-init\n    class main\n    user shell\n"
+                "    group system root\n"
+            ).encode("utf-8")
         )
         try:
             prep.validate_common_rc(bad_rc)
@@ -336,11 +336,11 @@ def main() -> int:
             raise SystemExit("init grammar accepted service options in an on section")
 
         duplicate_early = tmp_path / "duplicate-early.init.rc"
-        duplicate_early.write_text(
-            "on early-init\n    mkdir /one\n\n"
-            "on early-init\n    mkdir /two\n",
-            encoding="utf-8",
-            newline="\n",
+        duplicate_early.write_bytes(
+            (
+                "on early-init\n    mkdir /one\n\n"
+                "on early-init\n    mkdir /two\n"
+            ).encode("utf-8")
         )
         try:
             prep.validate_common_rc(duplicate_early)
