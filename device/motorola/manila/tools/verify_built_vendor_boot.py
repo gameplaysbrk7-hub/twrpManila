@@ -503,6 +503,29 @@ def main() -> int:
             )
     checks.ok(f"packaged {len(device_files)} device recovery-root files")
 
+    # ---- Stock libbase/libc++ copied into manila-keymint -------------------
+    for name in prep.STOCK_KEYMINT_LIBS:
+        relative = f"{prep.STOCK_KEYMINT_LIB_DIR}/{name}"
+        entry = regular(relative, minimum=4096)
+        if entry is None:
+            continue
+        actual_mode = stat.S_IMODE(entry[0])
+        checks.require(
+            actual_mode == 0o644,
+            f"unexpected mode for {relative}: {oct(actual_mode)} != 0o644",
+        )
+        checks.require(
+            all_paths.count(relative) == 1,
+            f"stock KeyMint library appears more than once: {relative}",
+        )
+        if recovery_root is not None:
+            built = recovery_root / relative
+            checks.require(
+                built.is_file() and built.read_bytes() == entry[1],
+                f"packaged {relative} does not match built recovery root",
+            )
+    checks.ok("packaged stock libbase/libc++ KeyMint ABI libraries")
+
     # ---- init rc grammar and required semantics -----------------------------
     def parse_rc(name: str):
         entry = regular(name)

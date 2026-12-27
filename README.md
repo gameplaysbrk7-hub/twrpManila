@@ -94,6 +94,11 @@ como permissivos via `recovery_only()`, o que o AOSP rejeita para
 - **FBE/criptografia:** `TW_INCLUDE_CRYPTO`, `TW_INCLUDE_CRYPTO_FBE`,
   `TW_INCLUDE_FBE_METADATA_DECRYPT`, `TW_FORCE_KEYMASTER_VER` e
   `TW_USE_FSCRYPT_POLICY := 2`, com correções em vold/Keymaster/Decrypt.
+  O `prop.default` do recovery fixa `ro.build.version.security_patch=2026-11-01`
+  (compatível com o `OS_PATCHLEVEL=202611` do blob de chave de `/metadata`) e
+  as bibliotecas stock `libbase.so`/`libc++.so` são copiadas do ramdisk vendor
+  stock para `/system/lib64/manila-keymint/`, à frente das libs do TWRP 12.1 no
+  `LD_LIBRARY_PATH` dos serviços Unisoc/Trusty.
 - **Touch:** `chipone_tddi_spi_ts.ko` é acrescentado a
   `lib/modules/modules.load.recovery` se ausente; `chipone_firmware.bin` e
   `chipone_limit.bin` são empacotados em `system/etc/firmware` e

@@ -113,6 +113,8 @@ def main() -> int:
             "system/bin/init",
             "system/bin/recovery",
             "system/lib64/hw/android.hardware.boot@1.0-impl-1.2.so",
+            "system/lib64/libbase.so",
+            "system/lib64/libc++.so",
         ):
             require(
                 final[relative][1] == (STOCK_ROOT / relative).read_bytes(),
@@ -144,6 +146,22 @@ def main() -> int:
         stock_hash == "0ab55530d0682aabf97404e01dfc176a9780bc53f92f15bbb682038e2549bb92",
         "decoded stock boot HAL impl matches hash-pinned incompatible build",
     )
+    for relative, expected_hash in (
+        (
+            "system/lib64/libbase.so",
+            "404b929eb577c19d8b072be4fa1073ad99d7fd2fbf43ea6ef977e694b8c0c584",
+        ),
+        (
+            "system/lib64/libc++.so",
+            "794eb8fafd7be35da3725e9ec0b15189c6f4f2544f5b78afd8a647dde5b69195",
+        ),
+    ):
+        require(relative in final, f"decoded stock cpio contains {relative}")
+        actual_hash = verifier.hashlib.sha256(final[relative][1]).hexdigest()
+        require(
+            actual_hash == expected_hash,
+            f"decoded stock {relative} matches hash-pinned stock ABI library",
+        )
 
     print("\nPASS: vendor boot ramdisk verifier helpers.")
     return 0

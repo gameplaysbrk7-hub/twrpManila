@@ -118,6 +118,10 @@ def main() -> int:
             dst = vendor_root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(stock_read(rel))
+        for name in prep.STOCK_KEYMINT_LIBS:
+            dst = vendor_root / "system" / "lib64" / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(stock_read(f"system/lib64/{name}"))
 
         # ---- Simulate TARGET_RECOVERY_ROOT_OUT after the recovery/root copy -
         shutil.copytree(DEVICE / "recovery" / "root", recovery_root, dirs_exist_ok=True)
@@ -250,6 +254,18 @@ def main() -> int:
         require(not (recovery_root / "product").exists()
                 and not (recovery_root / "system_ext").exists(),
                 "recovery root no longer shadows product/system_ext")
+        for name in prep.STOCK_KEYMINT_LIBS:
+            relative = f"{prep.STOCK_KEYMINT_LIB_DIR}/{name}"
+            copied = recovery_root / relative
+            require(copied.is_file(),
+                    f"stock {name} copied into recovery root at {relative}")
+            require(copied.read_bytes() == stock_read(f"system/lib64/{name}"),
+                    f"stock {name} bytes preserved at {relative}")
+            require(hashlib.sha256(copied.read_bytes()).hexdigest()
+                    == prep.EXPECTED_PAYLOAD_SHA256[relative],
+                    f"stock {name} hash pinned at {relative}")
+            require((vendor_root / "system" / "lib64" / name).is_file(),
+                    f"stock vendor {name} retained in vendor ramdisk")
         for rel in prep.STOCK_SERVICE_CONTEXTS:
             require(not (vendor_root / rel).exists(),
                     f"removed stock service contexts file {rel}")
@@ -415,6 +431,20 @@ def main() -> int:
             for rel in prep.DEVICE_DIRS_0755:
                 mode = (recovery_root / rel).stat().st_mode & 0o777
                 require(mode == 0o755, f"directory mode 0755: {rel}")
+
+        bad_vendor = tmp_path / "bad_vendor"
+        bad_recovery = tmp_path / "bad_recovery"
+        (bad_vendor / "system" / "lib64").mkdir(parents=True)
+        (bad_recovery / prep.STOCK_KEYMINT_LIB_DIR).mkdir(parents=True)
+        for name in prep.STOCK_KEYMINT_LIBS:
+            (bad_vendor / "system" / "lib64" / name).write_bytes(b"\0" * 4096)
+        try:
+            prep.install_stock_keymint_libs(bad_vendor, bad_recovery)
+        except SystemExit as error:
+            require("unexpected stock" in str(error),
+                    "stock keymint lib hash mismatch is rejected")
+        else:
+            raise SystemExit("stock keymint lib hash mismatch was accepted")
 
     print("\nPASS: simulated manila BOARD_RECOVERY_IMAGE_PREPARE succeeded.")
     caches = list(DEVICE.rglob("__pycache__")) + list(DEVICE.rglob("*.pyc"))

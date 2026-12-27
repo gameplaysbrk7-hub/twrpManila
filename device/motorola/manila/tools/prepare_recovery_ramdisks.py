@@ -100,6 +100,15 @@ KEYMINT_LIBS = (
     "libtrustyHalHelper.so",
 )
 
+# Stock vendor-ramdisk libraries copied into the isolated manila-keymint
+# directory. The stock Unisoc binaries need the stock ABI versions ahead of
+# TWRP's Android 12.1 libbase/libc++ in /system/lib64.
+STOCK_KEYMINT_LIB_DIR = "system/lib64/manila-keymint"
+STOCK_KEYMINT_LIBS = (
+    "libbase.so",
+    "libc++.so",
+)
+
 EXECUTABLES_0755 = (
     "system/bin/sprdstorageproxyd",
     "system/bin/tee_rpc",
@@ -134,6 +143,7 @@ REGULAR_FILES_0644 = (
     BOOT_HAL_IMPL,
     *FIRST_STAGE_FSTABS,
     *tuple(f"system/lib64/manila-keymint/{name}" for name in KEYMINT_LIBS),
+    *tuple(f"{STOCK_KEYMINT_LIB_DIR}/{name}" for name in STOCK_KEYMINT_LIBS),
 )
 
 DEVICE_DIRS_0755 = (
@@ -187,7 +197,7 @@ REQUIRED_TWRP_FILES = (
 
 CHIPONE_MODULE = "chipone_tddi_spi_ts.ko"
 
-BUILD_SECURITY_PATCH = "2026-10-05"
+BUILD_SECURITY_PATCH = "2026-11-01"
 VENDOR_SECURITY_PATCH = "2026-04-05"
 ANDROID_RELEASE = "15"
 ANDROID_SDK = "35"
@@ -266,6 +276,12 @@ EXPECTED_PAYLOAD_SHA256 = {
     ),
     "system/lib64/manila-keymint/libtrustyHalHelper.so": (
         "69fc476a99aa0f21114ea1dddf16926d6c4b72ec277dbd410001694256dcfde3"
+    ),
+    "system/lib64/manila-keymint/libbase.so": (
+        "404b929eb577c19d8b072be4fa1073ad99d7fd2fbf43ea6ef977e694b8c0c584"
+    ),
+    "system/lib64/manila-keymint/libc++.so": (
+        "794eb8fafd7be35da3725e9ec0b15189c6f4f2544f5b78afd8a647dde5b69195"
     ),
 }
 
@@ -997,6 +1013,34 @@ def validate_binaries(recovery_root: Path) -> None:
             fail(f"expected an ELF binary at {path}, got header {data!r}")
 
 
+def install_stock_keymint_libs(vendor_root: Path, recovery_root: Path) -> None:
+    target_dir = recovery_root / STOCK_KEYMINT_LIB_DIR
+    if not target_dir.is_dir() or target_dir.is_symlink():
+        fail(f"expected manila-keymint directory is missing: {target_dir}")
+
+    for name in STOCK_KEYMINT_LIBS:
+        relative = f"{STOCK_KEYMINT_LIB_DIR}/{name}"
+        expected_hash = EXPECTED_PAYLOAD_SHA256[relative]
+        source = vendor_root / "system" / "lib64" / name
+        require_file(source, minimum_size=4096)
+        data = source.read_bytes()
+        actual_hash = hashlib.sha256(data).hexdigest()
+        if actual_hash != expected_hash:
+            fail(
+                f"unexpected stock {name} SHA-256: got {actual_hash}, "
+                f"expected {expected_hash}"
+            )
+
+        destination = recovery_root / relative
+        if destination.is_dir() or destination.is_symlink():
+            fail(f"unexpected stock keymint target path: {destination}")
+        destination.write_bytes(data)
+        installed_hash = hashlib.sha256(destination.read_bytes()).hexdigest()
+        if installed_hash != expected_hash:
+            fail(f"failed to install stock keymint library: {destination}")
+        print(f"Installed stock {name} at {relative}")
+
+
 def inject_chipone_module(vendor_root: Path) -> None:
     module_dir = vendor_root / "lib/modules"
     module = module_dir / CHIPONE_MODULE
@@ -1060,6 +1104,8 @@ def main() -> None:
 
     for relative in REQUIRED_TWRP_FILES:
         require_file(recovery_root / relative)
+
+    install_stock_keymint_libs(vendor_root, recovery_root)
 
     prop_default = recovery_root / "prop.default"
     set_property(
@@ -1131,6 +1177,7 @@ def main() -> None:
         "servicemanager rc, AIDL boot HAL files, and the incompatible "
         "stock Android 13 HIDL boot HAL implementation, installed TWRP's "
         "Android 12.1 android.hardware.boot@1.2-impl in the recovery root, "
+        "copied stock libbase/libc++ into manila-keymint, "
         "preserved stock product/system_ext mount points, validated init rc "
         "grammar and TWRP init.rc/servicemanager overrides, enabled chipone "
         "touch module, validated FBE/KeyMint/Gatekeeper inputs"
