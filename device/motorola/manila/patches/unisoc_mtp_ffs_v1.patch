@@ -1,7 +1,7 @@
 diff --git a/mtp/ffs/MtpDescriptors.cpp b/mtp/ffs/MtpDescriptors.cpp
 --- a/mtp/ffs/MtpDescriptors.cpp
 +++ b/mtp/ffs/MtpDescriptors.cpp
-@@ -261,15 +261,12 @@ const struct desc_v1 ptp_desc_v1 = {
+@@ -261,16 +261,13 @@ const struct desc_v1 ptp_desc_v1 = {
  };
  
  bool writeDescriptors(int fd, bool ptp) {
@@ -23,3 +23,4 @@ diff --git a/mtp/ffs/MtpDescriptors.cpp b/mtp/ffs/MtpDescriptors.cpp
 +		return false;
  	}
  	ret = TEMP_FAILURE_RETRY(write(fd, &mtp_strings, sizeof(mtp_strings)));
+ 	if (ret < 0) {

@@ -75,22 +75,28 @@ apply_patch() {
 
     require_file "$file"
 
-    if patch --batch --silent --fuzz=0 -d "$RECOVERY_DIR" -p1 -R --dry-run \
+    # GNU patch ignores --reverse under --batch when a patch looks forward
+    # applicable ("Unreversed patch detected! Ignoring -R.") and still exits 0.
+    # Probe forward with --forward, then reverse with --reverse --force so the
+    # two tests cannot silently fall back to the opposite direction.
+    if patch --batch --forward --silent --fuzz=0 -d "$RECOVERY_DIR" -p1 --dry-run \
+        < "$file" >/dev/null 2>&1; then
+        patch --batch --forward --fuzz=0 --no-backup-if-mismatch \
+            -d "$RECOVERY_DIR" -p1 < "$file"
+        printf '[manila] applied patch: %s\n' "$name"
+        return 0
+    fi
+
+    if patch --batch --reverse --force --silent --fuzz=0 -d "$RECOVERY_DIR" -p1 --dry-run \
         < "$file" >/dev/null 2>&1; then
         printf '[manila] patch already applied: %s\n' "$name"
         return 0
     fi
 
-    if ! patch --batch --silent --fuzz=0 -d "$RECOVERY_DIR" -p1 --dry-run \
-        < "$file" >/dev/null 2>&1; then
-        printf '[manila] ERROR: patch does not apply cleanly: %s\n' "$name" >&2
-        printf '[manila] patch diagnostics (dry run):\n' >&2
-        patch --batch --fuzz=0 -d "$RECOVERY_DIR" -p1 --dry-run < "$file" >&2 || true
-        exit 1
-    fi
-
-    patch --batch --fuzz=0 --no-backup-if-mismatch -d "$RECOVERY_DIR" -p1 < "$file"
-    printf '[manila] applied patch: %s\n' "$name"
+    printf '[manila] ERROR: patch does not apply cleanly: %s\n' "$name" >&2
+    printf '[manila] patch diagnostics (dry run):\n' >&2
+    patch --batch --forward --fuzz=0 -d "$RECOVERY_DIR" -p1 --dry-run < "$file" >&2 || true
+    exit 1
 }
 
 run_tool() {

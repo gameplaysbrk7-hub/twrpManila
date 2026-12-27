@@ -33,6 +33,16 @@ PY = sys.executable
 
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
+PATCH_TARGETS = {
+    "default_timezone.patch": "data.cpp",
+    "load_default_language_before_decrypt.patch": "twrp.cpp",
+    "unisoc_fastboot_bootmode.patch": "startupArgs.cpp",
+    "single_user_decryption_state.patch": "partitionmanager.cpp",
+    "hide_unsupported_advanced_actions.patch": "gui/theme/common/portrait.xml",
+    "preserve_boot_fastboot_bcb.patch": "install/get_args.cpp",
+    "unisoc_mtp_ffs_v1.patch": "mtp/ffs/MtpDescriptors.cpp",
+}
+
 
 def parse_patch(patch_path: Path):
     """Parse a unified diff, returning hunks for its single target file."""
@@ -297,6 +307,8 @@ def test_tree_hygiene() -> bool:
         prep_text = (DEVICE / "prepare_sources.sh").read_text(encoding="utf-8")
         for marker in (
             "--fuzz=0",
+            "--batch --forward",
+            "--batch --reverse --force",
             "install/get_args.cpp",
         ):
             if marker not in prep_text:
@@ -348,20 +360,64 @@ def test_tree_hygiene() -> bool:
     return ok
 
 
+def test_gnu_patch_compatibility() -> bool:
+    print("\n=== GNU PATCH COMPATIBILITY (forward/reverse probes) ===")
+    patch_bin = shutil.which("patch")
+    if not patch_bin:
+        print("SKIP GNU patch not found on PATH")
+        return True
+
+    ok = True
+    with tempfile.TemporaryDirectory(prefix="manila_gnu_patch_") as tmp:
+        work = Path(tmp) / "tree"
+        for name, rel in PATCH_TARGETS.items():
+            target = work / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(TWRP_REC / rel, target)
+            data = (DEVICE / "patches" / name).read_bytes()
+
+            def run(*args: str) -> subprocess.CompletedProcess:
+                return subprocess.run(
+                    [patch_bin, *args, "-d", str(work), "-p1"],
+                    input=data,
+                    capture_output=True,
+                )
+
+            forward = run("--batch", "--forward", "--silent", "--fuzz=0", "--dry-run")
+            if forward.returncode != 0:
+                ok = False
+                print(f"FAIL {name}: GNU patch rejects clean forward application")
+                print((forward.stdout + forward.stderr).decode("utf-8", "replace").strip())
+                continue
+
+            applied = run("--batch", "--forward", "--fuzz=0", "--no-backup-if-mismatch")
+            reverse = run(
+                "--batch", "--reverse", "--force", "--silent", "--fuzz=0", "--dry-run"
+            )
+            forward_again = run(
+                "--batch", "--forward", "--silent", "--fuzz=0", "--dry-run"
+            )
+            if applied.returncode != 0:
+                ok = False
+                print(f"FAIL {name}: GNU patch failed to apply after the probe")
+                print((applied.stdout + applied.stderr).decode("utf-8", "replace").strip())
+            elif reverse.returncode != 0:
+                ok = False
+                print(f"FAIL {name}: reverse probe does not recognize the applied patch")
+            elif forward_again.returncode == 0:
+                ok = False
+                print(f"FAIL {name}: forward probe succeeds again on patched source")
+            else:
+                print(f"OK   {name}: applies forward, reverse probe detects applied")
+
+    print(f"{'OK  ' if ok else 'FAIL'} GNU patch compatibility")
+    return ok
+
+
 def test_patch_application(rec: Path, vold: Path, reboot: Path) -> bool:
     print("\n=== PATCH FILES (strict application, no fuzz/offset) ===")
     patch_targets = {
-        "default_timezone.patch": rec / "data.cpp",
-        "load_default_language_before_decrypt.patch": rec / "twrp.cpp",
-        "unisoc_fastboot_bootmode.patch": rec / "startupArgs.cpp",
-        "single_user_decryption_state.patch": rec / "partitionmanager.cpp",
-        "hide_unsupported_advanced_actions.patch": (
-            rec / "gui" / "theme" / "common" / "portrait.xml"
-        ),
-        "preserve_boot_fastboot_bcb.patch": (
-            rec / "install" / "get_args.cpp"
-        ),
-        "unisoc_mtp_ffs_v1.patch": rec / "mtp" / "ffs" / "MtpDescriptors.cpp",
+        name: rec / rel for name, rel in PATCH_TARGETS.items()
     }
     ok_all = True
     for name, target in patch_targets.items():
@@ -435,17 +491,21 @@ def main() -> int:
     print("=== PYTHON SYNTAX ===")
     ok_syntax = test_python_syntax()
     ok_hygiene = test_tree_hygiene()
+    ok_gnu_patch = test_gnu_patch_compatibility()
 
     rec, vold, reboot = make_sandbox()
     ok_patch = test_patch_application(rec, vold, reboot)
     ok_tools = test_python_tools(rec, vold, reboot) if ok_patch else False
 
     print("\n=== SUMMARY ===")
-    print(f"syntax:  {'PASS' if ok_syntax else 'FAIL'}")
-    print(f"hygiene: {'PASS' if ok_hygiene else 'FAIL'}")
-    print(f"patches: {'PASS' if ok_patch else 'FAIL'}")
-    print(f"tools:   {'PASS' if ok_tools else 'FAIL'}")
-    return 0 if (ok_syntax and ok_hygiene and ok_patch and ok_tools) else 1
+    print(f"syntax:    {'PASS' if ok_syntax else 'FAIL'}")
+    print(f"hygiene:   {'PASS' if ok_hygiene else 'FAIL'}")
+    print(f"gnu patch: {'PASS' if ok_gnu_patch else 'FAIL'}")
+    print(f"patches:   {'PASS' if ok_patch else 'FAIL'}")
+    print(f"tools:     {'PASS' if ok_tools else 'FAIL'}")
+    return 0 if (
+        ok_syntax and ok_hygiene and ok_gnu_patch and ok_patch and ok_tools
+    ) else 1
 
 
 if __name__ == "__main__":
