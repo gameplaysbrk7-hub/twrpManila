@@ -42,6 +42,7 @@ PATCH_TARGETS = {
     "hide_unsupported_advanced_actions.patch": "gui/theme/common/portrait.xml",
     "preserve_boot_fastboot_bcb.patch": "install/get_args.cpp",
     "unisoc_mtp_ffs_v1.patch": "mtp/ffs/MtpDescriptors.cpp",
+    "fix_twrp_apex_loop.patch": "twrpApex.cpp",
 }
 
 
@@ -145,6 +146,7 @@ def make_sandbox() -> tuple[Path, Path, Path]:
          rec / "gui" / "theme" / "common" / "portrait.xml"),
         (TWRP_REC / "mtp" / "ffs" / "MtpDescriptors.cpp",
          rec / "mtp" / "ffs" / "MtpDescriptors.cpp"),
+        (TWRP_REC / "twrpApex.cpp", rec / "twrpApex.cpp"),
         (TWRP_REC / "minuitwrp" / "graphics_drm.cpp",
          rec / "minuitwrp" / "graphics_drm.cpp"),
         (TWRP_VOLD / "Keymaster.cpp", vold / "Keymaster.cpp"),
@@ -487,6 +489,14 @@ def test_python_tools(rec: Path, vold: Path, reboot: Path) -> bool:
             'boot_command == "boot-recovery"',
             'boot_command == "boot-fastboot"',
         ],
+        rec / "twrpApex.cpp": [
+            "fstat(fd, &st)",
+            "info.lo_sizelimit = apex_size;",
+            "loadApexImage(fileToMount, num)",
+            "makedev(7, num)",
+            "ioctl(loop_fd, LOOP_CLR_FD, 0)",
+            'bind_mount.c_str(), "erofs", MS_RDONLY, nullptr',
+        ],
         rec / "minuitwrp" / "graphics_drm.cpp": ["drmModeSetCrtc"],
         vold / "Keymaster.cpp": ["operationFinished"],
         vold / "Keymaster.h": ["operationFinished"],
@@ -503,6 +513,19 @@ def test_python_tools(rec: Path, vold: Path, reboot: Path) -> bool:
             if marker not in text:
                 ok = False
                 print(f"FAIL marker {marker!r} missing from {path.relative_to(SB)}")
+    forbidden_markers = {
+        rec / "twrpApex.cpp": [
+            "lseek(fd, 0, SEEK_END)",
+            "loadApexImage(fileToMount, device_no)",
+            "makedev(7, device_no)",
+        ],
+    }
+    for path, markers in forbidden_markers.items():
+        text = path.read_text(encoding="utf-8")
+        for marker in markers:
+            if marker in text:
+                ok = False
+                print(f"FAIL forbidden marker {marker!r} still in {path.relative_to(SB)}")
     print(f"{'OK  ' if ok else 'FAIL'} tools and resulting markers")
     return ok
 

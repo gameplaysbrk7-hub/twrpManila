@@ -109,6 +109,12 @@ como permissivos via `recovery_only()`, o que o AOSP rejeita para
   `GRNLNDST3`/`GRNLNDDT`.
 - **BCB:** o TWRP 12.1 corrigido limpa o BCB diretamente em
   `/dev/block/by-name/misc` (sem serviço `init` concorrente `clear_bcb`).
+- **APEX:** o patch `fix_twrp_apex_loop.patch` corrige o `twrpApex.cpp` do
+  TWRP 12.1: o tamanho do payload é obtido antes de fechar o descritor (evitando
+  `lo_sizelimit = (u64)-1` e `EOVERFLOW` no kernel 5.15), o número real do loop
+  livre retornado por `LOOP_CTL_GET_FREE` é usado ao criar o nó e montar o APEX
+  (em vez do índice sequencial dos arquivos), e há fallback de montagem EROFS
+  quando o payload não é ext4.
 
 ## Testes locais
 

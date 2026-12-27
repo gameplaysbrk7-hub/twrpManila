@@ -56,6 +56,7 @@ require_file "$RECOVERY_DIR/twrp.cpp"
 require_file "$RECOVERY_DIR/twrp-functions.cpp"
 require_file "$RECOVERY_DIR/partitionmanager.cpp"
 require_file "$RECOVERY_DIR/startupArgs.cpp"
+require_file "$RECOVERY_DIR/twrpApex.cpp"
 require_file "$RECOVERY_DIR/install/get_args.cpp"
 require_file "$RECOVERY_DIR/gui/theme/common/portrait.xml"
 require_file "$RECOVERY_DIR/mtp/ffs/MtpDescriptors.cpp"
@@ -117,6 +118,7 @@ apply_patch single_user_decryption_state.patch
 apply_patch hide_unsupported_advanced_actions.patch
 apply_patch preserve_boot_fastboot_bcb.patch
 apply_patch unisoc_mtp_ffs_v1.patch
+apply_patch fix_twrp_apex_loop.patch
 
 # 2. Install the generic KMS/DRM backend for Unisoc sprd-drm.
 run_tool install_generic_drm_backend.py \
