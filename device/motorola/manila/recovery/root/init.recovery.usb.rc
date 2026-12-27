@@ -1,0 +1,4 @@
+# TWRP's init.rc performs import /init.recovery.usb.rc unconditionally, even
+# when TW_EXCLUDE_DEFAULT_USB_INIT=true omits TeamWin's legacy android_usb
+# script. This comment-only placeholder satisfies the import without adding
+# actions. Unisoc configfs USB gadget setup lives in init.recovery.common.rc.

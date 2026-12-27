@@ -1,0 +1,22 @@
+diff --git a/install/get_args.cpp b/install/get_args.cpp
+--- a/install/get_args.cpp
++++ b/install/get_args.cpp
+@@ -56,11 +56,15 @@ std::vector<std::string> args::get_args(const int *argc, char*** const argv) {
+   // Write the arguments (excluding the filename in args[0]) back into the
+   // bootloader control block. So the device will always boot into recovery to
+   // finish the pending work, until finish_recovery() is called.
+-  std::vector<std::string> options(args.cbegin() + 1, args.cend());
+-  if (!update_bootloader_message(options, &err)) {
+-    LOG(ERROR) << "Failed to set BCB message: " << err;
++  // Only update the BCB for boot-recovery so boot-fastboot and boot-rescue
++  // commands are preserved for the bootloader and TWRP startup arguments.
++  if (boot_command == "boot-recovery") {
++    std::vector<std::string> options(args.cbegin() + 1, args.cend());
++    if (!update_bootloader_message(options, &err)) {
++      LOG(ERROR) << "Failed to set BCB message: " << err;
++    }
+   }
+ 
+   // Finally, if no arguments were specified, check whether we should boot
+   // into fastboot or rescue mode.
+   if (args.size() == 1 && boot_command == "boot-fastboot") {

@@ -1,0 +1,87 @@
+# Device wrapper for the stock Unisoc recovery init fragment.
+import /init.recovery.common.rc
+
+# Android 13 uses Trusty KeyMint 2.0 while TWRP 12.1 ships a Keymaster 4.x
+# client path. The storage-key layout stays compatible in this recovery build.
+on early-init
+    # soc-thmzone is a virtual sensor backed by the Unisoc r5p0 providers.
+    # Load both providers before TWRP starts reading thermal_zone0.
+    insmod /lib/modules/sprd_thermal_r5p0.ko
+    insmod /lib/modules/sprd_soc_thm.ko
+    setprop keymaster_ver 4.x
+
+# The stable AIDL KeyMint 2.0 service also serves the KeyMint V1 client that
+# TWRP 12.1's libkeymint builds against.
+service manila-keymint /system/bin/hw/android.hardware.security.keymint@2.0-unisoc.service.trusty
+    class early_hal
+    user root
+    group root
+    setenv LD_LIBRARY_PATH /system/lib64/manila-keymint:/system/lib64
+    seclabel u:r:recovery:s0
+    disabled
+
+# Match the stock Unisoc secure-storage chain. Gatekeeper cannot open its
+# persistent storage until the RPMB and normal-world proxies are connected.
+# The stock rpmb device is /dev/rpmb0; do not override it with the absent
+# legacy block RPMB node.
+service manila-rpmbproxy /system/bin/sprdstorageproxyd -f rpmb -d /dev/trusty-ipc-dev0 -p /data/vendor/sprd_ss
+    class core
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /system/lib64/manila-keymint:/system/lib64
+    seclabel u:r:recovery:s0
+    disabled
+    oneshot
+
+service manila-nsproxy /system/bin/sprdstorageproxyd -f ns -d /dev/trusty-ipc-dev0 -p /data/vendor/sprd_ss
+    class core
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /system/lib64/manila-keymint:/system/lib64
+    seclabel u:r:recovery:s0
+    disabled
+
+service manila-tee-rpc /system/bin/tee_rpc
+    class core
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /system/lib64/manila-keymint:/system/lib64
+    seclabel u:r:recovery:s0
+    disabled
+
+# Unisoc TrustOS keeps Gatekeeper as a signed dynamic TA. Its vendor
+# tsupplicant loads /odm/firmware/gatekeeper.elf before the HAL connects.
+service manila-tsupplicant /system/bin/tsupplicant odm/firmware odm/firmware/fingerprint vendor/firmware
+    class core
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /system/lib64/manila-keymint:/system/lib64
+    seclabel u:r:recovery:s0
+    disabled
+
+service manila-gatekeeper /system/bin/hw/android.hardware.gatekeeper@1.0-service.trusty
+    class hal
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /system/lib64/manila-keymint:/system/lib64
+    seclabel u:r:recovery:s0
+    disabled
+
+on property:init.svc.servicemanager=running
+    start manila-keymint
+
+# Start the secure-storage chain once the misc devices exist. /data may still
+# be encrypted here; the proxies and trusty-ipc only need the device nodes
+# and the existing persistent storage directory.
+on boot
+    mkdir /data/vendor/sprd_ss 0770 system system
+    mkdir /data/vendor/sprd_tee_ss 0770 system system
+    chown system system /dev/rpmb0
+    chmod 0660 /dev/rpmb0
+    chown system system /dev/trusty-ipc-dev0
+    chmod 0660 /dev/trusty-ipc-dev0
+    start manila-rpmbproxy
+    start manila-nsproxy
+    start manila-tee-rpc
+    start manila-tsupplicant
+    start manila-gatekeeper
